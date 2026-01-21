@@ -1,0 +1,338 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  SEAFARER
+  MANNING_AGENCY
+  ADMIN
+  EMBASSY
+}
+
+enum EmploymentStatus {
+  UNEMPLOYED
+  EMPLOYED
+  PENDING_CONFIRMATION
+}
+
+enum DocumentType {
+  PASSPORT
+  SEAFARERS_RECORD_BOOK
+  DMW_CERTIFICATE
+  SEC_CERTIFICATE
+  CONTRACT
+  PASSPORT_PICTURE
+  GUARANTEE_LETTER
+  INVITATION_LETTER
+  VISA_APPLICATION_FORM
+  VISA_PHOTO
+  VISA_INVITATION_LETTER
+  VISA_GUARANTEE_LETTER
+  VISA_OTHER
+}
+
+enum VerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum SeafarerRank {
+  CADETS
+  MESSMAN
+  GALLEY
+  MOTORMAN
+}
+
+enum VisaStatus {
+  DRAFT
+  PENDING_DOCUMENTS
+  DOCUMENTS_SUBMITTED
+  BIOMETRICS_PENDING
+  BIOMETRICS_COLLECTED
+  SUBMITTED_TO_EMBASSY
+  UNDER_REVIEW
+  COMPLIANCE
+  APPROVED
+  REJECTED
+  ISSUED
+  READY_FOR_PICKUP
+  PICKUP_IN_PROGRESS
+  PICKED_UP
+  AT_MANNING_AGENCY
+  COLLECTED
+  CANCELLED
+}
+
+enum VisaType {
+  TOURIST
+  BUSINESS
+  WORK
+  TRANSIT
+  CREW
+  OTHER
+}
+
+enum AppointmentStatus {
+  AVAILABLE
+  BOOKED
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+// Seafarer User Model
+model User {
+  id                         String                   @id @default(cuid())
+  email                      String                   @unique
+  passwordHash               String                   @map("password_hash")
+  firstName                  String?                  @map("first_name")
+  middleName                 String?                  @map("middle_name")
+  lastName                   String?                  @map("last_name")
+  birthday                   DateTime?
+  address                    String?
+  uniqueId                   String                   @unique @map("unique_id")
+  seamanBookNumber           String?                  @map("seaman_book_number")
+  seamanBookIssueDate        DateTime?                @map("seaman_book_issue_date")
+  seamanBookExpiryDate       DateTime?                @map("seaman_book_expiry_date")
+  seamanBookIssuingAuthority String?                  @map("seaman_book_issuing_authority")
+  educationalBackground      String?                  @map("educational_background")
+  rank                       SeafarerRank             @default(CADETS)
+  role                       UserRole                 @default(SEAFARER)
+  emailVerified              Boolean                  @default(false) @map("email_verified")
+  emailVerificationToken     String?                  @map("email_verification_token")
+  employmentStatus           EmploymentStatus         @default(UNEMPLOYED) @map("employment_status")
+  currentEmployerId          String?                  @map("current_employer_id")
+  currentEmployer            ManningAgency?           @relation("SeafarerEmployer", fields: [currentEmployerId], references: [id])
+  documents                  Document[]
+  employmentConfirmations    EmploymentConfirmation[] @relation("EmploymentConfirmations")
+  visaApplications           VisaApplication[]        @relation("SeafarerVisas")
+  biometrics                 Biometrics?              @relation("SeafarerBiometrics")
+  auditLogs                  AuditLog[]
+  createdAt                  DateTime                 @default(now()) @map("created_at")
+  updatedAt                  DateTime                 @updatedAt @map("updated_at")
+
+  @@map("users")
+}
+
+// Manning Agency Model
+model ManningAgency {
+  id                      String                   @id @default(cuid())
+  email                   String                   @unique
+  passwordHash            String                   @map("password_hash")
+  agencyCode              String                   @unique @map("agency_code")
+  companyName             String                   @map("company_name")
+  role                    UserRole                 @default(MANNING_AGENCY)
+  emailVerified           Boolean                  @default(false) @map("email_verified")
+  emailVerificationToken  String?                  @map("email_verification_token")
+  documents               Document[]
+  employmentConfirmations EmploymentConfirmation[]
+  visaApplications        VisaApplication[]
+  employedSeafarers       User[]                   @relation("SeafarerEmployer")
+  auditLogs               AuditLog[]
+  createdAt               DateTime                 @default(now()) @map("created_at")
+  updatedAt               DateTime                 @updatedAt @map("updated_at")
+
+  @@map("manning_agencies")
+}
+
+// Admin Model
+model Admin {
+  id           String     @id @default(cuid())
+  email        String     @unique
+  passwordHash String     @map("password_hash")
+  name         String?
+  role         UserRole   @default(ADMIN)
+  isSuperAdmin Boolean    @default(false) @map("is_super_admin")
+  auditLogs    AuditLog[]
+  reports      Report[]
+  createdAt    DateTime   @default(now()) @map("created_at")
+  updatedAt    DateTime   @updatedAt @map("updated_at")
+
+  @@map("admins")
+}
+
+// Document Model
+model Document {
+  id                 String             @id @default(cuid())
+  userId             String?            @map("user_id")
+  agencyId           String?            @map("agency_id")
+  visaApplicationId  String?            @map("visa_application_id")
+  user               User?              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  agency             ManningAgency?     @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  visaApplication    VisaApplication?   @relation(fields: [visaApplicationId], references: [id], onDelete: Cascade)
+  type               DocumentType
+  fileName           String             @map("file_name")
+  filePath           String             @map("file_path")
+  fileSize           Int                @map("file_size")
+  mimeType           String             @map("mime_type")
+  verificationStatus VerificationStatus @default(PENDING) @map("verification_status")
+  uploadedAt         DateTime           @default(now()) @map("uploaded_at")
+  verifiedAt         DateTime?          @map("verified_at")
+  verifiedBy         String?            @map("verified_by")
+
+  @@map("documents")
+}
+
+// Employment Confirmation Model
+model EmploymentConfirmation {
+  id          String           @id @default(cuid())
+  seafarerId  String           @map("seafarer_id")
+  agencyId    String           @map("agency_id")
+  seafarer    User             @relation("EmploymentConfirmations", fields: [seafarerId], references: [id])
+  agency      ManningAgency    @relation(fields: [agencyId], references: [id])
+  confirmedAt DateTime?        @map("confirmed_at")
+  confirmedBy String?          @map("confirmed_by")
+  status      EmploymentStatus @default(PENDING_CONFIRMATION)
+  notes       String?
+  createdAt   DateTime         @default(now()) @map("created_at")
+  updatedAt   DateTime         @updatedAt @map("updated_at")
+
+  @@unique([seafarerId, agencyId])
+  @@map("employment_confirmations")
+}
+
+// Audit Log Model
+model AuditLog {
+  id         String         @id @default(cuid())
+  userId     String?        @map("user_id")
+  agencyId   String?        @map("agency_id")
+  adminId    String?        @map("admin_id")
+  embassyId  String?        @map("embassy_id")
+  user       User?          @relation(fields: [userId], references: [id])
+  agency     ManningAgency? @relation(fields: [agencyId], references: [id])
+  admin      Admin?         @relation(fields: [adminId], references: [id])
+  embassy    Embassy?       @relation(fields: [embassyId], references: [id])
+  actionType String         @map("action_type")
+  details    String?
+  ipAddress  String?        @map("ip_address")
+  userAgent  String?        @map("user_agent")
+  createdAt  DateTime       @default(now()) @map("created_at")
+
+  @@map("audit_logs")
+}
+
+// Report Model
+model Report {
+  id          String   @id @default(cuid())
+  reportType  String   @map("report_type")
+  filters     String? // JSON string
+  generatedBy String   @map("generated_by")
+  admin       Admin    @relation(fields: [generatedBy], references: [id])
+  data        String? // JSON string
+  filePath    String?  @map("file_path")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@map("reports")
+}
+
+// Embassy Model
+model Embassy {
+  id                     String            @id @default(cuid())
+  email                  String            @unique
+  passwordHash           String            @map("password_hash")
+  name                   String
+  country                String
+  address                String?
+  phone                  String?
+  role                   UserRole          @default(EMBASSY)
+  emailVerified          Boolean           @default(false) @map("email_verified")
+  emailVerificationToken String?           @map("email_verification_token")
+  supportedCountries     String[]          @default([]) @map("supported_countries")
+  supportedVisaTypes     VisaType[]        @default([]) @map("supported_visa_types")
+  appointmentSlots       AppointmentSlot[]
+  visaApplications       VisaApplication[]
+  auditLogs              AuditLog[]
+  createdAt              DateTime          @default(now()) @map("created_at")
+  updatedAt              DateTime          @updatedAt @map("updated_at")
+
+  @@map("embassies")
+}
+
+// Biometrics Model
+model Biometrics {
+  id               String            @id @default(cuid())
+  seafarerId       String            @unique @map("seafarer_id")
+  seafarer         User              @relation("SeafarerBiometrics", fields: [seafarerId], references: [id])
+  fingerprintData  String?           @map("fingerprint_data")
+  photoPath        String?           @map("photo_path")
+  signaturePath    String?           @map("signature_path")
+  collectedAt      DateTime          @default(now()) @map("collected_at")
+  expiresAt        DateTime          @map("expires_at")
+  collectedBy      String?           @map("collected_by")
+  isExpired        Boolean           @default(false) @map("is_expired")
+  visaApplications VisaApplication[]
+  createdAt        DateTime          @default(now()) @map("created_at")
+  updatedAt        DateTime          @updatedAt @map("updated_at")
+
+  @@map("biometrics")
+}
+
+// Visa Application Model
+model VisaApplication {
+  id                   String           @id @default(cuid())
+  seafarerId           String           @map("seafarer_id")
+  agencyId             String           @map("agency_id")
+  embassyId            String?          @map("embassy_id")
+  biometricsId         String?          @map("biometrics_id")
+  appointmentSlotId    String?          @unique @map("appointment_slot_id")
+  seafarer             User             @relation("SeafarerVisas", fields: [seafarerId], references: [id])
+  agency               ManningAgency    @relation(fields: [agencyId], references: [id])
+  embassy              Embassy?         @relation(fields: [embassyId], references: [id])
+  biometrics           Biometrics?      @relation(fields: [biometricsId], references: [id])
+  appointmentSlot      AppointmentSlot?
+  country              String
+  visaType             VisaType
+  status               VisaStatus       @default(DRAFT)
+  referenceNumber      String?          @unique @map("reference_number")
+  applicationDate      DateTime         @default(now()) @map("application_date")
+  travelDate           DateTime?        @map("travel_date")
+  expiryDate           DateTime?        @map("expiry_date")
+  submittedAt          DateTime?        @map("submitted_at")
+  reviewStartedAt      DateTime?        @map("review_started_at")
+  approvedAt           DateTime?        @map("approved_at")
+  issuedAt             DateTime?        @map("issued_at")
+  pickedUpAt           DateTime?        @map("picked_up_at")
+  receivedAtAgency     DateTime?        @map("received_at_agency")
+  collectedAt          DateTime?        @map("collected_at")
+  requiresBiometrics   Boolean          @default(true) @map("requires_biometrics")
+  biometricsCollected  Boolean          @default(false) @map("biometrics_collected")
+  requiresAppointment  Boolean          @default(true) @map("requires_appointment")
+  appointmentScheduled Boolean          @default(false) @map("appointment_scheduled")
+  purpose              String?
+  notes                String?
+  rejectionReason      String?          @map("rejection_reason")
+  documents            Document[]
+  deletedAt            DateTime?        @map("deleted_at")
+  createdAt            DateTime         @default(now()) @map("created_at")
+  updatedAt            DateTime         @updatedAt @map("updated_at")
+
+  @@map("visa_applications")
+}
+
+// Appointment Slot Model
+model AppointmentSlot {
+  id                String            @id @default(cuid())
+  embassyId         String            @map("embassy_id")
+  embassy           Embassy           @relation(fields: [embassyId], references: [id], onDelete: Cascade)
+  visaApplicationId String?           @unique @map("visa_application_id")
+  visaApplication   VisaApplication?  @relation(fields: [visaApplicationId], references: [id], onDelete: SetNull)
+  scheduledDate     DateTime          @map("scheduled_date")
+  scheduledTime     String            @map("scheduled_time")
+  duration          Int               @default(30)
+  status            AppointmentStatus @default(AVAILABLE)
+  notes             String?
+  createdAt         DateTime          @default(now()) @map("created_at")
+  updatedAt         DateTime          @updatedAt @map("updated_at")
+
+  @@map("appointment_slots")
+}
